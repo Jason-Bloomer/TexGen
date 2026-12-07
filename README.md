@@ -6,6 +6,8 @@ It is pure math: no AI and no external programs. The output is seamless tiling t
 (height, normal, albedo, roughness, masks...), and, where you ask for it, perfectly looping
 animations.
 
+![Example textures generated with TexGen](docs/gallery.png)
+
 ```
 texgen run wood --variant oak --size 2048           # 2K oak: height + normal + albedo + preview
 texgen run boiling --atlas 8 --gif                   # 64-frame looping flipbook + gif
