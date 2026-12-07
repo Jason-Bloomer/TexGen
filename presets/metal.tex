@@ -1,0 +1,77 @@
+# Metal surfaces: brushed, scratched, hammered, cast or tread plate; height + albedo + roughness + metallic
+param style: str = "brushed" in ["brushed", "scratched", "hammered", "cast", "tread"] "surface finish"
+param tint: color = [0.77, 0.78, 0.80] "metal color"
+param brush = 1.0 in 0..3 "brushed streak strength"
+param vertical: bool = false "brush/scratch direction vertical"
+param scratches: int = 150 in 0..4000 "number of scratches"
+param scratch_depth = 0.6 in 0..3 "scratch depth"
+param dents = 0.3 in 0..3 "soft dents and waviness"
+param hammer_cells: int = 16 in 2..80 "hammer dimples across the tile"
+param tread_cells: int = 10 in 2..40 "tread plate lozenges across the tile"
+param grime = 0.25 in 0..1 "dirt in crevices and smudges"
+param rough = 0.3 in 0..1 "base roughness"
+
+variant brushed "brushed steel" { }
+variant scratched "scratched steel" { style = "scratched", scratches = 900, brush = 0.2, rough = 0.25 }
+variant hammered "hammered copper" { style = "hammered", tint = [0.85, 0.52, 0.36], scratches = 40, brush = 0, rough = 0.25 }
+variant cast "cast iron" { style = "cast", tint = [0.42, 0.42, 0.43], scratches = 30, rough = 0.7, grime = 0.5 }
+variant tread "diamond tread plate" { style = "tread", tint = [0.80, 0.81, 0.83], scratches = 300, brush = 0.4, grime = 0.4 }
+variant gold "polished gold" { tint = [1.0, 0.78, 0.34], brush = 0.3, scratches = 200, scratch_depth = 0.3, rough = 0.12 }
+variant aluminium "satin aluminium" { tint = [0.91, 0.92, 0.92], brush = 1.6, rough = 0.38 }
+
+facet = 0.5
+su = if vertical { y } else { x }
+sv = if vertical { x } else { y }
+h = 0
+# --- finish
+streak = 0.6 * fbm(su, sv, freq=[2, 420], octaves=4, gain=0.6) + 0.4 * fbm(su, sv, freq=[6, 1300], octaves=2)
+h = h + 0.05 * brush * streak
+if style == "hammered" {
+  hv = voronoi(freq=hammer_cells, jitter=0.9)
+  h = h + 0.6 * smoothstep(0, 1, hv.f1 * hammer_cells * 1.1) ^ 1.5 + 0.05 * hv.id
+  facet = hv.id
+}
+if style == "cast" {
+  sand = fbm(freq=160, octaves=4, gain=0.6)
+  pits = smoothstep(0.55, 0.7, fbm(freq=90, octaves=3)) + smoothstep(0.75, 0.85, white())
+  h = h + 0.15 * sand - 0.2 * pits
+}
+if style == "tread" {
+  tb = tiles(cols=tread_cells, rows=tread_cells, offset=0)
+  sg = select(mod(tb.col + tb.row, 2) > 0.5, 1, -1)
+  la = (tb.lx - 0.5 + (tb.ly - 0.5) * sg) * 0.7071
+  lb = (tb.ly - 0.5 - (tb.lx - 0.5) * sg) * 0.7071
+  q = hypot(la / 0.36, lb / 0.11)
+  h = h + 0.8 * sqrt(clamp(1 - q * q)) + 0.25 * smoothstep(1.05, 0.95, q)
+}
+# --- soft dents
+h = h + dents * 0.08 * fbm(freq=3, octaves=4)
+# --- scratches: many short, few long; mostly along the brush direction when brushed
+layer scr = 0
+sc = scatter(scratches) {
+  len = 0.01 + 0.25 * rand()^3
+  along = chance(if style == "brushed" { 0.7 } else { 0.25 })
+  ang = if along { randn(0, 0.06) } else { rand(tau) }
+  ang = if vertical { ang + pi / 2 } else { ang }
+  bendv = randn(0, 0.15) * len
+  depth = rand(0.3, 1.0)
+  w = rand(0.6, 1.6)
+}
+for s in sc {
+  p0 = [s.x, s.y]
+  p3 = [s.x + cos(s.ang) * s.len, s.y + sin(s.ang) * s.len]
+  mid = [(p0.x + p3.x) / 2 - sin(s.ang) * s.bendv, (p0.y + p3.y) / 2 + cos(s.ang) * s.bendv]
+  stroke(scr, bezier(p0, mid, mid, p3, 12), s.w * px, s.w * 0.3 * px, value=s.depth, mode="max")
+}
+h = h - scratch_depth * 0.06 * scr
+
+hn = normalize(h, 0.002, 0.998)
+cav = cavity(hn, 0.004, 3)
+smudge = smoothstep(0.1, 0.7, fbm(freq=5, octaves=5)) * grime
+dirt_col = [0.18, 0.16, 0.14]
+alb = tint * (0.92 + 0.1 * streak * brush) * (1 - 0.15 * scr) * (0.94 + 0.12 * facet)
+alb = lerp(alb, dirt_col, clamp(grime * (1 - cav) * 1.5 + 0.25 * smudge))
+out height = hn, normal=2
+out albedo = alb
+out roughness = clamp(rough + 0.15 * smudge + 0.25 * scr + 0.3 * grime * (1 - cav) + 0.05 * streak)
+out metallic = clamp(1 - grime * (1 - cav) * 1.5 - 0.3 * smudge)

@@ -1,0 +1,231 @@
+# Wood grain height/detail map (white = raised): rings, cathedrals, fibres, pores, rays, knots, figure, bird's-eye, checks
+# Port of woodgrain.py. Variants are species; try --variant random --vary 0.15 for endless variation.
+
+# ---- growth rings
+param rings: int = 24 in 1..200 "growth rings across the tile"
+param ring_irregularity = 0.35 in 0..2 "0 = even ring widths, 1 = very uneven"
+param ring_variation = 0.3 in 0..2 "per-ring latewood intensity variation"
+param latewood = 0.30 in 0.03..0.9 "fraction of each ring that is dense latewood"
+param latewood_sharpness = 0.6 in 0..1 "0 = soft earlywood->latewood transition, 1 = abrupt"
+param ring_contrast = 1.0 in 0..5 "strength of the ring pattern"
+# ---- ring shape
+param distortion = 1.2 in 0..5 "large-scale warp: <1 wavy stripes, >1 cathedrals/loops"
+param distortion_freq: int = 2 in 1..8 fixed "large distortion features across the grain"
+param wobble = 1.0 in 0..3 "small-scale ring waviness"
+param stretch = 8.0 in 0.5..40 "elongation of features along the grain"
+# ---- knots
+param knots = 1.0 in 0..30 "expected knots per tile"
+param knot_size = 0.035 in 0.003..0.12 "knot radius (fraction of width)"
+param knot_size_var = 0.35 in 0..2 "knot size variation"
+param knot_swirl = 1.0 in 0..4 "how strongly rings swirl around knots"
+param knot_darkness = 0.6 in 0..2 "how dark / recessed knots are"
+param knot_cracks = 0.5 in 0..1 "chance a knot has radial checks"
+# ---- fibres, pores, rays
+param grain = 0.45 in 0..3 "fibre streak strength"
+param grain_density: int = 220 in 8..2000 "fibre streaks across the tile"
+param grain_length = 60 in 2..400 "fibre length/width ratio"
+param pores = 0.3 in 0..3 "open-grain pore strength"
+param pore_density: int = 420 in 8..3000 "pore frequency across the grain"
+param ring_porous = 0.0 in 0..1 "0 = diffuse pores, 1 = pores in earlywood bands (oak, ash)"
+param rays = 0.0 in 0..3 "small ray flecks (flat-sawn oak)"
+param ray_density: int = 90 in 4..1000 "ray fleck frequency"
+param flakes = 0.0 in 0..3 "large quarter-sawn ray flakes"
+# ---- figure & defects
+param figure = 0.0 in 0..3 "curly / fiddleback figure strength"
+param figure_freq: int = 24 in 1..200 "figure bands along the tile"
+param birdseye: int = 0 in 0..3000 "number of bird's-eye dimples"
+param cracks = 0.0 in 0..3 "drying checks along the grain"
+param macro = 0.15 in 0..2 "low-frequency tonal variation"
+# ---- output
+param contrast = 1.0 in 0.1..5 fixed "output contrast"
+param gamma = 1.0 in 0.2..5 fixed "output gamma"
+param invert: bool = false "latewood dark instead of raised"
+param vertical: bool = false "run the grain vertically"
+param light: color = [0.80, 0.62, 0.42] "albedo earlywood color"
+param dark: color = [0.52, 0.34, 0.20] "albedo latewood color"
+
+variant generic "default parameters" { }
+variant oak "ring-porous oak" { rings = 18, latewood = 0.45, latewood_sharpness = 0.5, ring_porous = 0.85, pores = 0.75, pore_density = 360, rays = 0.35, grain = 0.3, knots = 0.6, distortion = 1.3, light = [0.78, 0.62, 0.42], dark = [0.55, 0.40, 0.25] }
+variant quartersawn_oak "straight grain with ray flakes" { rings = 26, latewood = 0.45, ring_porous = 0.85, pores = 0.6, pore_density = 360, distortion = 0.25, wobble = 0.8, stretch = 6, flakes = 0.8, knots = 0, grain = 0.3, light = [0.80, 0.65, 0.45], dark = [0.58, 0.43, 0.27] }
+variant ash "pale ring-porous ash" { rings = 14, latewood = 0.5, latewood_sharpness = 0.45, ring_porous = 0.9, pores = 0.65, pore_density = 320, rays = 0.1, distortion = 1.45, knots = 0.3, light = [0.87, 0.77, 0.60], dark = [0.66, 0.54, 0.38] }
+variant pine "knotty pine" { rings = 16, latewood = 0.25, latewood_sharpness = 0.8, ring_contrast = 1.1, pores = 0.04, knots = 2.5, knot_size = 0.045, knot_darkness = 0.85, grain = 0.4, distortion = 1.5, wobble = 1.3, light = [0.90, 0.74, 0.50], dark = [0.70, 0.47, 0.25] }
+variant fir "sharp latewood fir" { rings = 22, latewood = 0.35, latewood_sharpness = 0.9, ring_contrast = 1.5, pores = 0.04, knots = 0.8, distortion = 0.9, grain = 0.25, stretch = 5, light = [0.88, 0.72, 0.52], dark = [0.66, 0.44, 0.26] }
+variant walnut "dark wavy walnut" { rings = 20, latewood = 0.25, latewood_sharpness = 0.3, ring_contrast = 0.7, pores = 0.45, ring_porous = 0.3, grain = 0.45, macro = 0.3, distortion = 1.6, wobble = 1.4, knots = 0.5, light = [0.45, 0.30, 0.20], dark = [0.25, 0.15, 0.09] }
+variant maple "fine plain maple" { rings = 30, latewood = 0.15, latewood_sharpness = 0.4, ring_contrast = 0.45, pores = 0.15, pore_density = 600, grain = 0.25, knots = 0.3, distortion = 1.1, light = [0.92, 0.82, 0.66], dark = [0.80, 0.66, 0.48] }
+variant curly_maple "fiddleback maple" { rings = 30, latewood = 0.15, latewood_sharpness = 0.4, ring_contrast = 0.4, pores = 0.12, pore_density = 600, grain = 0.25, knots = 0, distortion = 0.7, figure = 0.7, figure_freq = 22, light = [0.92, 0.80, 0.62], dark = [0.76, 0.60, 0.42] }
+variant birdseye_maple "bird's-eye maple" { rings = 30, latewood = 0.15, latewood_sharpness = 0.4, ring_contrast = 0.45, pores = 0.12, pore_density = 600, grain = 0.25, knots = 0, distortion = 0.8, birdseye = 140, light = [0.93, 0.83, 0.66], dark = [0.78, 0.63, 0.45] }
+variant cherry "smooth cherry" { rings = 26, latewood = 0.2, latewood_sharpness = 0.4, ring_contrast = 0.55, pores = 0.2, grain = 0.35, knots = 0.4, macro = 0.25, light = [0.74, 0.46, 0.30], dark = [0.55, 0.30, 0.18] }
+variant mahogany "ribbon mahogany" { rings = 16, ring_contrast = 0.4, latewood_sharpness = 0.3, pores = 0.35, pore_density = 300, grain = 0.5, figure = 0.3, figure_freq = 10, distortion = 0.5, stretch = 6, knots = 0.1, light = [0.62, 0.33, 0.22], dark = [0.42, 0.20, 0.12] }
+variant teak "oily teak with checks" { rings = 20, latewood = 0.3, ring_contrast = 0.7, pores = 0.45, ring_porous = 0.4, grain = 0.4, cracks = 0.2, knots = 0.4, light = [0.70, 0.52, 0.32], dark = [0.50, 0.34, 0.18] }
+variant barnwood "weathered barn board" { rings = 14, latewood = 0.35, latewood_sharpness = 0.95, ring_contrast = 1.6, pores = 0.05, grain = 0.8, cracks = 0.75, macro = 0.3, knots = 1.8, knot_size = 0.04, knot_darkness = 0.9, distortion = 1.3, wobble = 1.4, light = [0.62, 0.58, 0.52], dark = [0.38, 0.35, 0.31] }
+
+N = rings
+st = max(0.5, stretch)
+
+# ---- knots and bird's-eye: deflect the ring phase and paint knot bodies
+layer phase = 0
+layer kmask = 0
+layer ktex = 0
+layer kw = 0
+layer krim = 0
+layer kcrack = 0
+layer dimple = 0
+layer bn = fbm(freq=24, octaves=3, seed="knotnoise")
+
+fn knot(tiny) {
+  cx = rand()
+  cy = rand()
+  if tiny {
+    r = 0.004 * exp(randn(0, 0.3))
+    swirl = 0.6 * rand(0.5, 1.5)
+  } else {
+    r = min(0.12, knot_size * exp(randn(0, knot_size_var)))
+    swirl = knot_swirl * rand(0.7, 1.3)
+  }
+  asp = rand(1.1, 1.9)                         # body elongation along the grain
+  sig_y = r * 1.3
+  sig_x = sig_y * asp * rand(1.6, 2.6)         # rings deflect further along the grain
+  hgt = swirl * N * sig_y * rand(2.5, 4.0) * (if chance(0.5) { 1 } else { -1 })
+  nring = rand(4, 10)
+  has_crack = not tiny and chance(knot_cracks)
+  ncrack = randi(1, 4)
+  stamp(cx, cy, [min(3.2 * sig_x, 0.49), min(3.2 * sig_y, 0.49)]) {
+    win = (1 - wx^4)^2 * (1 - wy^4)^2
+    put(phase, hgt * exp(-0.5 * ((dx / sig_x)^2 + (dy / sig_y)^2)) * win)
+    nb = get(bn)
+    dd = sqrt((dx / (r * asp))^2 + (dy / r)^2) * (1 + 0.18 * nb)
+    if tiny {
+      put(dimple, exp(-(dd * 1.2)^2), "max")
+    } else {
+      mask = smoothstep(1, 0.8, dd)
+      kr = fract(dd * nring + 0.3 * nb)
+      tex = 0.55 * smoothstep(0.5, 0.9, kr) * smoothstep(1, 0.93, kr) + 0.45 * (1 - dd)
+      put(kmask, mask, "screen")
+      put(ktex, mask * tex)
+      put(kw, mask)
+      put(krim, exp(-((dd - 0.95) / 0.07)^2), "max")
+      if has_crack {
+        theta = atan2(dy, dx / asp)
+        crack = 0
+        for c in range(ncrack) {
+          da = theta - rand(-pi, pi)
+          cc = smoothstep(r * rand(0.04, 0.09), 0, abs(sin(da)) * d) * (cos(da) > 0)
+          crack = max(crack, cc * smoothstep(1.05, 0.8, dd) * smoothstep(0.05, 0.35, dd))
+        }
+        put(kcrack, crack, "max")
+      }
+    }
+  }
+}
+
+nknots = poisson(knots)
+for k in range(nknots) { knot(false) }
+for k in range(birdseye) { knot(true) }
+
+# ---- ring coordinate (radial distance through the log), warped
+dfy = distortion_freq
+dfx = max(1, round(dfy * 2 / st))
+warp = fbm(freq=[dfx, dfy], octaves=3, gain=0.3) * (distortion * N / (2 * pi * dfy * 0.9))
+wfy = 8
+wob = fbm(freq=[max(1, round(wfy / st)), wfy], octaves=3, gain=0.4) * (min(wobble, 2) * N / (2 * pi * wfy) * 0.6)
+ring_off = rand()
+u = y + ring_off + (warp + wob + phase) / N
+v = y + (0.12 * warp + 0.5 * wob + phase) / N      # fibre coordinate: mostly straight, deflects at knots
+
+# irregular ring spacing: piecewise-linear map with breakpoints at ring edges
+white = [randn() for i in range(N)]
+smooth = conv(white, [0.2, 0.2, 0.2, 0.2, 0.2])
+widths = exp(ring_irregularity * (0.8 * white + 1.2 * smooth))
+bounds = concat([0], cumsum(widths)) / sum(widths)
+fl = floor(u)
+phi = fl * N + interp(u - fl, bounds, range(N + 1))
+idx = mod(floor(phi), N)
+tt = phi - floor(phi)
+lw_ring = clamp(latewood * (mean(widths) / widths)^0.4 * exp(0.25 * [randn() for i in range(N)]), 0.03, 0.9)
+amp_ring = clamp(1 + ring_variation * [randn() for i in range(N)], 0.2, 2.0)
+
+# antialiasing width from the local ring frequency (rings per pixel)
+gx = roll(phi, -1, 0) - phi
+gx = gx - N * round(gx / N)
+gy = roll(phi, 0, -1) - phi
+gy = gy - N * round(gy / N)
+aa = clamp(sqrt(gx * gx + gy * gy) * 1.3, 0.003, 0.35)
+
+# ---- ring profile: earlywood ramps into dense latewood
+lw = lw_ring[idx]
+tw = lw * (1.15 - latewood_sharpness) * 0.9 + aa
+late = smoothstep(1 - lw - tw, 1 - lw + 0.25 * tw, tt)
+fall = smoothstep(1, 1 - aa, tt)
+pos_late = clamp((tt - (1 - lw)) / lw)
+ring = (0.3 * tt^1.5 + late * (0.55 + 0.45 * pos_late)) / 1.3 * fall * amp_ring[idx]
+
+# ---- fibres follow the (straighter) fibre coordinate
+gd = grain_density
+gl = max(2, grain_length)
+n1 = fbm(x, v, freq=[max(1, round(gd / gl)), gd], octaves=4, gain=0.6)
+n2 = fbm(x, v, freq=[max(1, round(gd / gl / 3)), max(1, floor(gd / 4))], octaves=3)
+r1 = fbm(x, v, freq=[max(1, round(gd * 1.5 / gl)), round(gd * 1.5)], octaves=2, kind="ridged")
+fibre = 0.45 * n1 + 0.35 * n2 + 0.35 * r1^3
+
+pore_v = 0
+if pores > 0 {
+  pd = pore_density
+  np = fbm(x, v, freq=[max(1, round(pd / 14)), pd], octaves=2, gain=0.35)
+  th = quantile(np, 0.84)
+  band = exp(-tt / 0.22) * 1.6 * (1 - late)
+  pore_v = smoothstep(th, th + 0.07, np) * (0.7 + 0.3 * smoothstep(th, th + 0.25, np)) * ((1 - ring_porous) + ring_porous * band)
+  pore_v = pore_v * (1 - smoothstep(0, 0.6, kmask))
+}
+ray_v = 0
+if rays > 0 {
+  nr = fbm(x, v, freq=[max(1, round(ray_density / 4)), ray_density * 3], octaves=2, gain=0.35)
+  th = quantile(nr, 0.94)
+  ray_v = smoothstep(th, th + 0.1, nr)
+}
+flake_v = 0
+if flakes > 0 {
+  fwx = fbm(freq=8, octaves=3)
+  fwy = fbm(freq=8, octaves=3)
+  nf = fbm(x + 0.035 * fwx, v + 0.05 * fwy, freq=[12, 7], octaves=3, gain=0.45)
+  th = quantile(nf, 0.82)
+  flake_v = smoothstep(th - 0.04, th + 0.16, nf) * (0.7 + 0.3 * fbm(x, v, freq=[40, 160], octaves=2))
+}
+figure_v = 0
+if figure > 0 {
+  nfig = fbm(freq=[1, 3], octaves=2, gain=0.35)       # band slant / drift
+  nfr = fbm(freq=[3, 1], octaves=2, gain=0.4)         # band spacing variation
+  patch = smoothstep(-0.35, 0.45, fbm(freq=[2, 6], octaves=3))
+  figure_v = sin(tau * (figure_freq * x + 0.4 * nfig + 0.15 * figure_freq / 8 * nfr)) * (0.25 + 0.75 * patch)
+}
+crack_v = 0
+if cracks > 0 {
+  nc = fbm(x, v, freq=[3, 45], octaves=3, kind="ridged")
+  th = quantile(nc, 0.988)
+  crack_v = smoothstep(th, th + 0.02, nc) * (0.3 + 0.7 * smoothstep(0, 0.4, fbm(freq=[2, 4], octaves=3)))
+}
+macro_v = fbm(freq=[2, 3], octaves=4)
+
+# ---- combine
+hm = ring_contrast * ring + grain * fibre - pores * 1.2 * pore_v + rays * 0.8 * ray_v + flakes * 0.4 * flake_v + figure * 0.2 * figure_v + macro * macro_v - cracks * 1.5 * crack_v
+if nknots > 0 or birdseye > 0 {
+  m = mean(hm)
+  s = std(hm) + 0.000001
+  kt = ktex / max(kw, 0.000001)
+  kval = m - knot_darkness * 1.8 * s + 2.6 * s * (kt - 0.5) + 0.3 * grain * fibre
+  hm = lerp(hm, kval, kmask)
+  hm = hm - knot_darkness * 2 * s * krim * (1 - 0.5 * kmask)
+  hm = hm - 3 * s * kcrack - 1.8 * s * dimple
+}
+
+# ---- normalise and shape
+h = normalize(hm, 0.003, 0.997)
+h = clamp(0.5 + (h - 0.5) * contrast) ^ (1 / gamma)
+if invert { h = 1 - h }
+tone = lerp(h, 0.9, kmask * 0.7)
+alb = lerp(light, dark, smoothstep(0.15, 0.95, tone)) * (0.92 + 0.16 * (macro_v * 0.5 + 0.5))
+if vertical {
+  h = rot90(h)
+  alb = rot90(alb)
+}
+out height = h, normal=2
+out albedo = alb

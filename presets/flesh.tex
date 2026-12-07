@@ -1,0 +1,31 @@
+# Raw flesh / meat: muscle fibre bundles, connective sheaths, fat marbling and a wet sheen
+param fibre_angle: int = 0 in -3..3 "fibre slant: whole cycles of shear across the tile (0 = horizontal)"
+param fibres = 1.0 in 0..3 "fibre relief"
+param marbling = 0.5 in 0..1 "amount of fat marbling"
+param bundles: int = 10 in 2..40 "muscle bundles across the tile"
+param meat: color = [0.55, 0.10, 0.10] "muscle color"
+param fat: color = [0.93, 0.86, 0.80] "fat color"
+
+variant beef "marbled beef" { marbling = 0.6 }
+variant lean "lean red meat" { marbling = 0.1, meat = [0.50, 0.07, 0.08] }
+variant pork "pork" { meat = [0.85, 0.52, 0.50], marbling = 0.35 }
+variant gore "dark wet gore" { meat = [0.30, 0.03, 0.04], marbling = 0.15, fibres = 1.6 }
+
+wu = fbm(freq=3, octaves=4) * 0.05
+u = x + wu
+v = y + fibre_angle * x + wu
+bv = voronoi(u, v, freq=[max(1, round(bundles / 4)), bundles])
+sheath = 1 - smoothstep(0, 0.004, bv.edge)
+fib = fbm(u, v, freq=[3, 220], octaves=3, kind="ridged")
+fib2 = fbm(u, v, freq=[6, 500], octaves=2)
+# intramuscular fat: a branching network of thin white streaks (ridged noise) concentrated along sheaths
+mw = fbm(freq=4, octaves=4) * 0.06
+net = fbm(u + mw, v - mw, freq=[4, 8], octaves=6, kind="ridged", gain=0.55)
+fatm = smoothstep(0.90 - 0.12 * marbling, 0.95 - 0.1 * marbling, net + 0.06 * sheath)
+fatm = max(fatm, sheath * smoothstep(0.4, 0.8, bv.id) * marbling * 0.5)
+h = fibres * (0.15 * fib + 0.05 * fib2) + 0.06 * bv.id - 0.08 * sheath + 0.1 * fatm
+col = meat * (0.72 + 0.35 * normalize(fib)) * (0.94 + 0.12 * bv.id)
+col = lerp(col, fat * (0.9 + 0.1 * fbm(freq=40, octaves=2)), clamp(fatm))
+out height = h, normalize=[0.002, 0.998], normal=2
+out albedo = col
+out roughness = 0.18 + 0.25 * fatm + 0.1 * normalize(fbm(freq=8, octaves=3))

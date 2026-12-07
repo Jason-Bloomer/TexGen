@@ -1,0 +1,68 @@
+# Boiling liquid height map: bubbles emerge, grow, pop into ripple rings over a churning swell (seamless, looping)
+canvas frames=64
+seed 7
+param bubbles: int = 900 in 0..5000 "placement attempts (overlapping domes are rejected)"
+param rmin = 0.008 in 0.001..0.1 "min bubble radius (fraction of width)"
+param rmax = 0.07 in 0.005..0.3 "max bubble radius"
+param swell = 1.0 in 0..5 "background swell strength"
+param normal_strength = 3.0 in 0..20 "normal map strength"
+
+# --- bubbles: placed once; domes alive at the same time never overlap
+bub = scatter(bubbles, tries=60,
+              collide=|a, b| fract(a.birth - b.birth) < b.grow + 0.02 or fract(b.birth - a.birth) < a.grow + 0.02) {
+  R = rmin + (rmax - rmin) * rand()^2          # many small, few big
+  birth = rand()
+  sz = (R - rmin) / (rmax - rmin)
+  grow = 0.12 + 0.30 * sz + 0.08 * rand()      # fraction of the loop spent growing
+  pop = 0.06 + 0.10 * sz                        # fraction spent rippling
+  wobble = rand() * tau
+  squash = 0.06 * rand()
+  r = R * 1.12                                  # collision radius
+}
+
+# --- periodic churning swell (integer wave numbers + integer temporal cycles)
+base = waves(n=48, kmin=1, kmax=9, falloff=1.3, speed=2, norm=false) * 0.06 * swell
+
+layer add = 0     # ripples, craters, meniscus dips
+layer dome = 0    # dome heights (max-blended)
+layer cov = 0     # dome coverage 0..1
+
+for b in bub {
+  age = fract(t - b.birth)
+  R = b.R
+  if age < b.grow {
+    s = age / b.grow
+    rr = R * (0.12 + 0.88 * ease_out(s, 2.2))
+    hh = (R / rmax)^0.55 * smoothstep(0, 0.25, s)     # emerges from below
+    ang = b.wobble + 2 * s
+    ca = cos(ang)
+    sa = sin(ang)
+    sq = b.squash
+    stamp(b.x, b.y, rr + 2px) {
+      u = (dx * ca + dy * sa) * (1 + sq)
+      v = (-dx * sa + dy * ca) * (1 - sq)
+      dd = hypot(u, v)
+      put(dome, hh * sqrt(clamp(1 - (dd / rr)^2)), "max")
+      put(cov, smoothstep(rr + 0.75px, rr - 0.75px, dd), "max")
+    }
+    wm = max(1px, 0.18 * rr)
+    stamp(b.x, b.y, rr * 1.06 + 3 * wm, layer=add) {
+      -0.22 * hh * exp(-((d - rr * 1.06) / wm)^2)      # meniscus dip
+    }
+  } else if age < b.grow + b.pop {
+    q = (age - b.grow) / b.pop
+    a0 = (R / rmax)^0.55
+    ring_r = R * (0.9 + 1.8 * ease_out(q, 2.2))
+    ring_w = max(1.2px, R * (0.18 + 0.25 * q))
+    ring_a = 0.45 * a0 * (1 - q)^1.6
+    crater_a = 0.55 * a0 * (1 - q)^3
+    collapse = 1 - smoothstep(0, 0.15, q)               # dome collapses early in the pop
+    stamp(b.x, b.y, ring_r + 3 * ring_w, layer=add) {
+      ring_a * exp(-((d - ring_r) / ring_w)^2) - crater_a * exp(-(d / (R * 0.75))^2) + collapse * a0 * 0.6 * clamp(1 - (d / R)^2)^1.5
+    }
+  }
+}
+
+surf = base + add
+height = surf + cov * (base + dome - surf)      # domes sit on top of the moving surface
+out height = height, normalize=[0.0002, 0.9999], normal=normal_strength

@@ -1,0 +1,25 @@
+# Leather: pebbled grain cells, creases and worn patches (seamless)
+param grain: int = 70 in 10..300 "grain cells across the tile"
+param grain_depth = 1.0 in 0..3 "grain relief"
+param creases = 0.5 in 0..2 "fold creases"
+param wear = 0.3 in 0..1 "worn, lighter, smoother patches"
+param color: color = [0.33, 0.18, 0.10] "leather color"
+
+variant brown "brown leather" { }
+variant black "black leather" { color = [0.06, 0.055, 0.05], wear = 0.2 }
+variant tan "tan saddle leather" { color = [0.62, 0.38, 0.20], grain = 45, wear = 0.5 }
+variant suede "suede-like fine grain" { grain = 160, grain_depth = 0.4, creases = 0.2 }
+
+w = fbm(freq=6, octaves=3) * 0.004
+c = voronoi(x + w, y - w, freq=grain, jitter=1)
+cell = smoothstep(0, 0.35 / grain, c.edge)
+pebble = sqrt(cell) * (0.8 + 0.2 * c.id)
+cw = fbm(freq=3, octaves=4) * 0.06
+cr = fbm(x + cw, y + cw, freq=[3, 7], octaves=5, kind="ridged")
+crease = smoothstep(0.8, 0.97, cr) * creases
+wr = smoothstep(0.5 - wear * 0.4, 0.8 - wear * 0.4, fbm(freq=3, octaves=5) * 0.5 + 0.5) * wear
+h = grain_depth * pebble * (1 - 0.6 * wr) - 0.6 * crease + 0.05 * fbm(freq=20, octaves=3)
+col = color * (0.75 + 0.3 * pebble) * (1 + 0.5 * wr) * (1 - 0.3 * crease) * (0.9 + 0.2 * fbm(freq=5, octaves=4))
+out height = h, normalize=[0.002, 0.998], normal=2
+out albedo = col
+out roughness = 0.55 - 0.25 * wr + 0.2 * (1 - cell)

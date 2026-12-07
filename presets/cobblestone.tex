@@ -1,0 +1,42 @@
+# Cobblestone pavement: irregular rounded stones set in mortar (seamless)
+param stones: int = 7 in 2..40 "stones across the tile"
+param jitter = 0.85 in 0..1 "irregularity of the layout (0 = grid)"
+param mortar = 0.006 in 0..0.05 "mortar gap (half width)"
+param bevel = 0.035 in 0.002..0.2 "how rounded stone edges are"
+param wobble = 0.015 in 0..0.06 "irregular stone outlines"
+param wear = 0.5 in 0..2 "surface pitting / wear"
+param moss = 0.0 in 0..1 "moss in the joints"
+param stone_a: color = [0.55, 0.53, 0.50] "stone color A"
+param stone_b: color = [0.42, 0.38, 0.35] "stone color B"
+param grout: color = [0.30, 0.27, 0.23] "mortar color"
+
+variant mossy "old mossy street" { moss = 0.8, wear = 1.0 }
+variant setts "square granite setts" { jitter = 0.15, stones = 9, bevel = 0.02, wobble = 0.006 }
+variant river "rounded river stones" { jitter = 1.0, stones = 10, bevel = 0.06, mortar = 0.01, stone_a = [0.62, 0.58, 0.52], stone_b = [0.36, 0.34, 0.33] }
+
+wu = fbm(freq=stones * 2, octaves=4) * wobble
+wv = fbm(freq=stones * 2, octaves=4) * wobble
+c = voronoi(x + wu, y + wv, freq=stones, jitter=jitter)
+param corner = 0.012 in 0..0.08 "corner rounding radius"
+e = c.edge - mortar
+core = step(corner, distance(1 - step(0, e)))                      # erode by the corner radius...
+inside = 1 - smoothstep(corner - 1px, corner + 1px, distance(core))  # ...and dilate back: rounded outlines
+dist = distance(1 - inside)                                        # distance to the joint
+dome = sqrt(clamp(1 - (1 - clamp(dist / bevel))^2))                # quarter-round edge profile
+crown = clamp(dist / (2.5 / stones)) * 0.25                         # slight crown toward the middle
+tilt = (c.dx * (c.id2 - 0.5) + c.dy * (c.id - 0.5)) * 0.6           # each stone sits slightly tilted
+surface = fbm(freq=stones * 6, octaves=5) * 0.06 + fbm(freq=64, octaves=3, kind="ridged") * 0.02 * wear
+pits = smoothstep(0.55, 0.75, fbm(freq=48, octaves=3)) * 0.05 * wear
+stone_h = 0.6 * dome + crown + 0.08 * c.id + tilt + surface - pits
+grout_h = 0.05 * fbm(freq=96, octaves=3) - 0.15
+h = lerp(grout_h, stone_h, inside)
+
+hn = normalize(h, 0.005, 0.995)
+tone = c.id + 0.25 * fbm(freq=stones * 3, octaves=4)
+scol = lerp(stone_b, stone_a, clamp(tone)) * (0.8 + 0.3 * dome) * (1 - 0.4 * pits / 0.05)
+mossm = moss * smoothstep(0.02, 0.0, dist) * smoothstep(-0.2, 0.3, fbm(freq=10, octaves=4))
+gcol = lerp(grout * (0.8 + 0.4 * normalize(fbm(freq=80, octaves=3))), [0.22, 0.32, 0.12], clamp(mossm * 2))
+alb = lerp(gcol, scol, inside)
+out height = hn, normal=3
+out albedo = alb
+out roughness = lerp(0.95, 0.6 + 0.3 * pits / 0.05, inside)

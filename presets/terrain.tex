@@ -1,0 +1,26 @@
+# Terrain heightmap: tileable mountains with ridges, valleys and terraces; slope-based color for previews
+param scale = 3 in 1..12 "number of major mountains across the tile"
+param ridged = 0.6 in 0..1 "sharp ridges (1) vs rolling hills (0)"
+param warp_amt = 0.12 in 0..0.4 "domain warp (twisty valleys)"
+param terraces = 0.0 in 0..1 "terracing strength"
+param steps: int = 12 in 2..60 "terrace count"
+param sea = 0.0 in 0..0.6 "flatten below this level (lakes/sea)"
+
+variant alps "sharp alpine ridges" { ridged = 0.9 }
+variant hills "rolling hills" { ridged = 0.15, warp_amt = 0.06, scale = 2 }
+variant mesa "terraced mesas" { terraces = 0.8, steps = 8, ridged = 0.3 }
+variant islands "archipelago" { sea = 0.45, ridged = 0.4, scale = 4 }
+
+wu = fbm(freq=scale, octaves=5) * warp_amt
+wv = fbm(freq=scale, octaves=5) * warp_amt
+r = fbm(x + wu, y + wv, freq=scale, octaves=10, kind="ridged", gain=0.5)
+s = fbm(x + wu, y + wv, freq=scale, octaves=10, gain=0.5)
+hh = normalize(lerp(s, r * 0.8 + 0.2 * s, ridged), 0.001, 0.999)
+ter = floor(hh * steps) / steps + smoothstep(0, 1, fract(hh * steps)) ^ 6 / steps
+hh = lerp(hh, ter, terraces)
+hh = max(hh, sea)
+sl = slope(hh)
+col = ramp(hh, [[0, [0.16, 0.30, 0.45]], [sea + 0.001, [0.76, 0.70, 0.52]], [sea + 0.06, [0.25, 0.42, 0.18]], [0.55, [0.38, 0.40, 0.25]], [0.75, [0.45, 0.42, 0.40]], [0.88, [0.95, 0.96, 0.98]], [1, [1, 1, 1]]])
+col = lerp(col, [0.42, 0.38, 0.34], smoothstep(2, 6, sl) * step(sea + 0.002, hh))
+out height = hh, bits=16, normal=6
+out albedo = col * (0.7 + 0.3 * shade(hh, 4))

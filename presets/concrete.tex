@@ -1,0 +1,28 @@
+# Concrete: cast surface with aggregate, air pockets, stains and hairline cracks (seamless)
+param pores: int = 700 in 0..20000 "air pockets"
+param aggregate = 0.5 in 0..2 "visible aggregate stones"
+param stains = 0.5 in 0..2 "water stains / discoloration"
+param cracks = 0.4 in 0..2 "hairline cracks"
+param color: color = [0.58, 0.57, 0.55] "cement color"
+
+variant smooth "smooth cast concrete" { aggregate = 0.1, stains = 0.3 }
+variant exposed "exposed aggregate" { aggregate = 1.8, pores = 400 }
+variant old "old stained concrete" { stains = 1.5, cracks = 1.2, pores = 3000 }
+
+base = fbm(freq=8, octaves=7, gain=0.55) * 0.3
+ag = voronoi(freq=60, jitter=1)
+agm = smoothstep(0.004, 0.0, ag.f1 - 0.004 * ag.id) * step(0.5, ag.id) * aggregate
+layer pk = 0
+pp = scatter(pores) { r = exp(randn(0, 0.6)) * 0.0012 }
+for p in pp { dot(pk, p.x, p.y, p.r) }
+cw = fbm(freq=4, octaves=4) * 0.03
+cv = voronoi(x + cw, y - cw, freq=3)
+crk = (1 - smoothstep(0, 0.0012, cv.edge)) * smoothstep(0.0, 0.4, fbm(freq=4, octaves=4)) * cracks
+h = base + 0.08 * agm - 0.25 * pk - 0.2 * crk + 0.015 * (white() - 0.5)
+st = normalize(fbm(freq=[3, 1.0], octaves=6), 0.01, 0.99)
+col = color * (0.9 + 0.15 * normalize(base)) * (1 - stains * 0.25 * smoothstep(0.4, 0.9, st))
+col = lerp(col, [0.45, 0.43, 0.40] * (0.8 + 0.5 * ag.id2), clamp(agm))
+col = col * (1 - 0.5 * pk - 0.4 * crk)
+out height = h, normalize=[0.002, 0.998], normal=2
+out albedo = col
+out roughness = 0.85 + 0.1 * normalize(base)

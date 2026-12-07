@@ -1,0 +1,10 @@
+# Composition example: reuse the bricks preset and grow moss in the joints using its height
+param moss = 0.6 in 0..1 "moss amount"
+b = include("bricks", {chipping: 1.2, rows: 10}, "old")
+low = 1 - normalize(b.height, 0.01, 0.99)              # include() returns raw values; joints and chips are low
+patch = smoothstep(0.35, 0.65, fbm(freq=5, octaves=6) * 0.5 + 0.5)
+m = clamp(smoothstep(0.55, 0.8, low) * patch * moss * 2)
+fuzz = fbm(freq=200, octaves=2) * 0.5 + 0.5
+moss_col = lerp([0.16, 0.26, 0.08], [0.35, 0.45, 0.15], fuzz)
+out albedo = lerp(b.albedo, moss_col, m)
+out height = b.height + 0.15 * m * fuzz, normalize=true, normal=3

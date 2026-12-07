@@ -1,0 +1,61 @@
+# Tree bark: vertical interlaced furrows between corky ridges, cracks and lichen; birch and smooth styles (seamless)
+param style: str = "furrowed" in ["furrowed", "plated", "birch", "smooth"] "bark type"
+param ridges: int = 9 in 2..40 "ridges across the tile"
+param depth = 1.0 in 0..3 "furrow depth"
+param fibre = 0.5 in 0..2 "stringy vertical fibre texture"
+param lichen = 0.3 in 0..1 "lichen coverage"
+param light: color = [0.47, 0.40, 0.33] "ridge color"
+param dark: color = [0.14, 0.10, 0.08] "furrow color"
+
+variant oak "deep furrowed oak" { }
+variant pine "reddish pine plates" { style = "plated", ridges = 5, fibre = 0.2, light = [0.55, 0.36, 0.25], dark = [0.20, 0.11, 0.07] }
+variant birch "white birch" { style = "birch", lichen = 0.05, light = [0.90, 0.89, 0.85], dark = [0.12, 0.11, 0.10] }
+variant beech "smooth beech" { style = "smooth", lichen = 0.45, light = [0.56, 0.56, 0.53], dark = [0.36, 0.36, 0.34] }
+
+wu = fbm(freq=[3, 2], octaves=5) * 0.04
+u = x + wu
+cork = fbm(freq=[24, 10], octaves=5)
+fib = fbm(u, y, freq=[90, 5], octaves=4, kind="ridged")
+h = 0
+furrow = 0
+if style == "furrowed" {
+  # interlaced ridges: ridged noise stretched vertically, two scales
+  r1 = fbm(u, y, freq=[ridges, 2], octaves=4, kind="ridged", gain=0.45)
+  r2 = fbm(u + 0.1, y, freq=[ridges * 2, 3], octaves=3, kind="ridged")
+  ridge = smoothstep(0.1, 0.9, 0.7 * r1 + 0.3 * r2)
+  furrow = 1 - ridge
+  hcr = voronoi(u, y, freq=[ridges, ridges * 2])
+  cross = (1 - smoothstep(0.0, 0.004, abs(hcr.dy))) * ridge * 0.3
+  h = depth * ridge + fibre * 0.12 * fib + 0.08 * cork - 0.2 * cross
+}
+if style == "plated" {
+  p = voronoi(u, y, freq=[ridges, max(1, round(ridges / 2.5))], jitter=0.9)
+  furrow = 1 - smoothstep(0.002, 0.03, p.edge)
+  h = -depth * 0.6 * furrow + 0.15 * p.id + 0.1 * cork + fibre * 0.05 * fib
+}
+if style == "birch" {
+  peel = fbm(freq=[2, 30], octaves=4)
+  h = 0.05 * cork + 0.04 * peel
+  lv = voronoi(freq=[6, 40], jitter=0.9)
+  lent = (1 - smoothstep(0.0, 0.25, abs(lv.dy) * 40)) * (1 - smoothstep(0.0, 0.05, abs(lv.dx))) * step(0.35, lv.id)
+  scar = smoothstep(0.75, 0.85, fbm(freq=[3, 2], octaves=5))
+  furrow = clamp(lent + scar)
+  h = h - 0.08 * lent - 0.2 * scar * fbm(freq=[12, 30], octaves=3, kind="ridged")
+}
+if style == "smooth" {
+  h = 0.08 * cork + 0.03 * fib
+  furrow = smoothstep(0.85, 0.95, fbm(freq=[4, 12], octaves=4, kind="ridged")) * 0.5
+  h = h - 0.05 * furrow
+}
+cr = voronoi(u, y, freq=[ridges * 2, ridges])
+crack = (1 - smoothstep(0.0005, 0.0025, cr.edge)) * smoothstep(0.3, 0.6, fbm(freq=8, octaves=3)) * (1 - furrow) * step(0.5, depth)
+h = h - 0.1 * crack
+li = smoothstep(0.62 - lichen * 0.3, 0.7 - lichen * 0.3, fbm(freq=6, octaves=6)) * step(0.01, lichen) * (1 - furrow)
+h = h + 0.04 * li
+hn = normalize(h, 0.003, 0.997)
+col = lerp(dark, light, smoothstep(0.05, 0.75, hn)) * (0.85 + 0.3 * normalize(cork))
+if style == "birch" { col = lerp(light * (0.95 + 0.1 * normalize(cork)), dark, clamp(furrow)) }
+col = lerp(col, [0.58, 0.64, 0.48] * (0.8 + 0.4 * fbm(freq=50, octaves=2)), li)
+out height = hn, normal=3
+out albedo = col
+out roughness = 0.8 + 0.15 * furrow

@@ -1,0 +1,26 @@
+# Ice: frozen surface with layered fracture lines, trapped bubbles and frost (seamless)
+param cracks = 1.0 in 0..3 "fracture density/strength"
+param frost = 0.4 in 0..1 "frosty white coating"
+param bubbles: int = 300 in 0..5000 "trapped air bubbles"
+param tint: color = [0.55, 0.75, 0.85] "ice color"
+
+w = fbm(freq=3, octaves=5) * 0.04
+c1 = voronoi(x + w, y - w, freq=4)
+c2 = voronoi(x - w, y + w, freq=11)
+c3 = voronoi(x + 2 * w, y, freq=25)
+l1 = 1 - smoothstep(0, 0.002, c1.edge)
+l2 = (1 - smoothstep(0, 0.0012, c2.edge)) * smoothstep(0.1, 0.5, fbm(freq=5, octaves=3))
+l3 = (1 - smoothstep(0, 0.0008, c3.edge)) * smoothstep(0.3, 0.6, fbm(freq=8, octaves=3))
+crk = clamp((l1 + 0.7 * l2 + 0.5 * l3) * cracks)
+deep = fbm(freq=2, octaves=6)
+fr = smoothstep(0.55 - 0.5 * frost, 0.85 - 0.5 * frost, fbm(freq=6, octaves=7) * 0.5 + 0.5) * frost
+layer bub = 0
+bb = scatter(bubbles) { r = rand(0.5, 4) * px }
+for b in bb { dot(bub, b.x, b.y, b.r, rand(0.3, 1)) }
+h = 0.1 * deep - 0.15 * crk + 0.1 * fr + 0.02 * fbm(freq=64, octaves=3)
+col = tint * (0.7 + 0.25 * normalize(deep))
+col = lerp(col, [0.92, 0.96, 1.0], clamp(crk * 0.8 + 0.6 * bub))
+col = lerp(col, [0.95, 0.97, 1.0], fr)
+out height = h, normalize=[0.002, 0.998], normal=1.5
+out albedo = col
+out roughness = 0.05 + 0.6 * fr + 0.2 * crk

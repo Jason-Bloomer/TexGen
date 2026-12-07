@@ -1,0 +1,16 @@
+# Clouds / smoke: billowy fractal cloud density with soft edges (seamless; drifts and loops with --frames)
+param coverage = 0.5 in 0..1 "sky covered by cloud"
+param softness = 0.25 in 0.01..1 "edge softness"
+param scale = 3 in 1..16 "cloud size (cycles per tile)"
+param billow = 0.6 in 0..1 "puffy (1) vs wispy (0)"
+param evolve: int = 1 in 0..4 "shape changes per animation loop"
+param sky: color = [0.35, 0.55, 0.85] "sky color"
+
+n1 = fbm(freq=scale, octaves=8, kind="billow", z=t, zfreq=evolve)
+n2 = fbm(freq=scale, octaves=8, z=t, zfreq=evolve)
+d = lerp(n2, n1, billow)
+th = quantile(d, 1 - coverage)
+dens = smoothstep(th - softness * 0.3, th + softness * 0.6, d)
+shade_v = 1 - 0.35 * normalize(dens - blur(dens, 0.01), 0.02, 0.98)
+out density = dens
+out albedo = lerp(sky, [1, 1, 1] * (0.75 + 0.25 * shade_v), dens)

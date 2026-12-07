@@ -1,0 +1,16 @@
+# Language feature tour (also a regression test)
+canvas size=256
+fn ring(r, w=0.01) { return 1 - smoothstep(0, w, abs(d0 - r)) }
+d0 = hypot(x - 0.5, y - 0.5)
+rings = [ring(r) for r in [0.1, 0.2, 0.3]]
+total = rings[0] + rings[1] + rings[2]
+pts = grid(4, 4, jitter=0.5) { size = rand(0.02, 0.05) }
+layer dots = 0
+for i, p in pts { dot(dots, p.x, p.y, p.size, value=(i + 1) / len(pts)) }
+cell = voronoi(freq=6)
+info = stats(cell.f1)
+assert(info.max > 0, "voronoi distances should be positive")
+smooth = total |> blur(2px) |> normalize()
+c = if mean(smooth) > 0.5 { "bright" } else { "dark" }
+print("mean", mean(smooth), c, len(pts), type(info))
+out mix = smooth * 0.5 + dots * 0.5

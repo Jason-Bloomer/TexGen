@@ -1,0 +1,26 @@
+# Sand: wind ripples with sharp crests, fine grains, scattered shells/pebbles (seamless)
+param ripples: int = 18 in 1..120 "ripple crests across the tile"
+param ripple_height = 1.0 in 0..3 "ripple amplitude"
+param waviness = 1.0 in 0..3 "how much ripples meander"
+param grain = 0.5 in 0..2 "grain noise"
+param wet = 0.0 in 0..1 "wet sand (darker, smoother)"
+param color: color = [0.85, 0.74, 0.55] "sand color"
+
+variant beach "beach sand" { }
+variant desert "orange desert dunes" { ripples = 10, ripple_height = 1.6, color = [0.88, 0.60, 0.36] }
+variant wet "wet tidal sand" { wet = 0.8, ripples = 26, ripple_height = 0.6 }
+variant black "volcanic black sand" { color = [0.22, 0.21, 0.21], grain = 1.0 }
+
+w = fbm(freq=[2, 3], octaves=5) * 0.6 * waviness / ripples * 4
+ph = (y + w + 0.25 * x * 0) * ripples + 0.3 * fbm(freq=[ripples / 3, 2], octaves=3)
+f = fract(ph)
+profile = smoothstep(0, 0.75, f) * (1 - smoothstep(0.75, 1, f))           # long gentle windward slope, steep lee face
+breakup = smoothstep(-0.4, 0.4, fbm(freq=[3, ripples / 2], octaves=3))
+h = ripple_height * profile * (0.5 + 0.5 * breakup) + 0.3 * fbm(freq=3, octaves=4)
+g = fbm(freq=300, octaves=2) * 0.5 + (white() - 0.5)
+h = h + grain * 0.05 * g * (1 - 0.7 * wet)
+hn = normalize(h, 0.002, 0.998)
+col = color * (0.85 + 0.2 * hn) * (1 - 0.45 * wet) * (0.92 + 0.15 * grain * (white() - 0.5) + 0.08 * fbm(freq=8, octaves=4))
+out height = hn, normal=2
+out albedo = col
+out roughness = 0.95 - 0.6 * wet

@@ -1,0 +1,59 @@
+# Tree branch silhouette mask (not tileable): recursive tapered cubic-bezier branches, optional no-overlap mode
+# Port of tree_branches.py. All lengths are fractions of the canvas width (the original used pixels at 1024).
+canvas wrap=false
+seed 14
+param max_depth: int = 9 in 1..16 "recursion depth"
+param trunk_width = 0.035 in 0.002..0.2 "trunk width"
+param min_width = 0.002 in 0..0.05 "stop when a branch gets thinner than this"
+param min_len = 0.059 in 0.005..0.5 "shortest branch segment"
+param max_len = 0.176 in 0.005..0.6 "longest branch segment"
+param split_chance = 0.45 in 0..1 "chance a segment forks in two"
+param wander = 8deg in 0..1.5 "random turn per segment (radians)"
+param max_lean = 45deg in 0..1.6 "max lean from vertical"
+param bend_min = 0.05 in 0..1 "min curve bend (fraction of length)"
+param bend_max = 0.25 in 0..1 "max curve bend"
+param taper = 0.68 in 0.3..0.98 "child width / parent width"
+param spread_min = 15deg in 0..1.5 "min fork angle"
+param spread_max = 40deg in 0..1.5 "max fork angle"
+param no_overlap: bool = false "abort branches that would cross existing ones"
+param overlap_buffer = 0.003 in 0..0.05 "extra clearance when no_overlap is on"
+param margin_sides = 0.059 in 0..0.4 "keep branches this far from the sides"
+param margin_bottom = 0.01 in 0..0.4 "trunk base distance from the bottom"
+param margin_top = 0.059 in 0..0.4 "branches stop forking near the top"
+param smooth = 1.2px in 0..0.02 "outline smoothing before thresholding"
+
+layer tree = 0
+
+fn branch(px, py, angle, width, depth) {
+  if depth <= 0 or width < min_width { return }
+  len = rand(min_len, max_len) * lerp(1.0, 0.5, 1 - depth / max_depth)
+  angle = clamp(angle + rand(-wander, wander) - angle * 0.15, -max_lean, max_lean)   # wander + pull upright
+  nx = px + sin(angle) * len
+  if nx < margin_sides { angle = clamp(angle + 20deg, -max_lean, max_lean) }
+  if nx > 1 - margin_sides { angle = clamp(angle - 20deg, -max_lean, max_lean) }
+  nx = clamp(px + sin(angle) * len, margin_sides, 1 - margin_sides)
+  ny = clamp(py - cos(angle) * len, -1, aspect - margin_bottom)
+  # bezier control points bent sideways
+  bend = rand(bend_min, bend_max) * len
+  o1 = pick([-1, 1]) * bend * rand(0.5, 1)
+  o2 = pick([-1, 1]) * bend * rand(0.5, 1)
+  c1 = [lerp(px, nx, 0.33) + cos(angle) * o1, lerp(py, ny, 0.33) + sin(angle) * o1]
+  c2 = [lerp(px, nx, 0.67) + cos(angle) * o2, lerp(py, ny, 0.67) + sin(angle) * o2]
+  child = width * taper
+  pts = bezier([px, py], c1, c2, [nx, ny], max(20, round(len * W / 4)))
+  if no_overlap and hits(tree, pts, width, child, pad=overlap_buffer, skip=max(width * 3, len * 0.35)) { return }
+  stroke(tree, pts, width, child)
+  force_continue = ny < margin_top + 0.078 and depth > 2
+  if not force_continue and chance(split_chance) and depth > 2 {
+    spread = rand(spread_min, spread_max)
+    for side in [-1, 1] {
+      branch(nx, ny, clamp(angle + side * spread * rand(0.6, 1), -max_lean, max_lean), child, depth - 1)
+    }
+  } else {
+    branch(nx, ny, angle, child, depth - 1)
+  }
+}
+
+branch(0.5 + rand(-0.01, 0.01), aspect - margin_bottom, rand(-5deg, 5deg), trunk_width, max_depth)
+mask = step(0.235, blur(tree, smooth))
+out mask = mask

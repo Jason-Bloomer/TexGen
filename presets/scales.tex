@@ -1,0 +1,31 @@
+# Reptile / fish scales: overlapping staggered scales with keels, rims and color patterns (seamless)
+param cols: int = 12 in 2..80 "scales across"
+param rows: int = 20 in 2..80 "scale rows (even)"
+param radius = 0.8 in 0.55..2 "scale radius in column spacings (bigger = more overlap)"
+param keel = 0.4 in 0..2 "central ridge on each scale"
+param jitter = 0.08 in 0..0.6 "irregularity"
+param pattern = 1.0 in 0..2 "patterned coloring"
+param base: color = [0.30, 0.42, 0.20] "base color"
+param spot: color = [0.10, 0.14, 0.07] "pattern color"
+param belly: color = [0.75, 0.72, 0.50] "light accent color"
+
+variant snake "green snake" { }
+variant fish "silvery fish" { cols = 16, rows = 26, keel = 0, radius = 0.9, base = [0.62, 0.66, 0.70], spot = [0.30, 0.36, 0.42], belly = [0.88, 0.90, 0.92], pattern = 0.6 }
+variant dragon "big red dragon scales" { cols = 6, rows = 8, keel = 1.0, radius = 0.85, base = [0.45, 0.08, 0.05], spot = [0.15, 0.02, 0.02], belly = [0.85, 0.55, 0.20] }
+variant lizard "small bumpy lizard" { cols = 34, rows = 44, radius = 0.6, keel = 0, jitter = 0.3, base = [0.55, 0.48, 0.35], spot = [0.30, 0.22, 0.14] }
+
+s = scales(cols=cols, rows=rows, radius=radius, jitter=jitter)
+rimw = 0.12
+rim = smoothstep(0, rimw, 1 - s.d)                      # soft falloff at the free edge
+lift = clamp(0.35 + 0.65 * (s.ly * 0.5 + 0.5))          # scales rise toward their free edge
+dome = sqrt(clamp(1 - s.d * s.d))
+k = exp(-(s.lx * 4.5)^2) * clamp(1 - abs(s.ly)) * keel
+h = rim * (0.45 * lift + 0.35 * dome + 0.25 * k) + 0.03 * fbm(freq=cols * 8, octaves=3) + 0.04 * s.id
+pat = normalize(fbm(s.cx, s.cy, freq=3, octaves=4), 0.02, 0.98)
+blot = smoothstep(0.55, 0.7, pat) * pattern
+col = lerp(base * (0.85 + 0.3 * s.id), spot, blot)
+col = lerp(col, belly, smoothstep(0.75, 0.95, 1 - pat) * 0.6 * pattern)
+col = col * (0.45 + 0.55 * rim) * (0.8 + 0.3 * lift)
+out height = h, normalize=[0.002, 0.998], normal=3
+out albedo = col
+out roughness = 0.35 + 0.3 * (1 - rim)

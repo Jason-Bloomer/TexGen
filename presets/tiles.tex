@@ -1,0 +1,51 @@
+# Ceramic floor/wall tiles: square, hex or herringbone-free brick grids with glaze, grout and chipped edges (seamless)
+param pattern: str = "square" in ["square", "hex", "brick"] "tile layout"
+param count: int = 6 in 1..64 "tiles across the tile"
+param grout = 0.004 in 0..0.03 "grout half-width"
+param bevel = 0.008 in 0.0005..0.05 "edge roundness"
+param variation = 0.15 in 0..1 "per-tile color variation"
+param chips = 0.3 in 0..2 "chipped edges"
+param glaze: color = [0.85, 0.85, 0.82] "tile color"
+param glaze2: color = [0.75, 0.80, 0.82] "second tile color (checker/mix)"
+param grout_col: color = [0.50, 0.48, 0.45] "grout color"
+param checker: bool = false "alternate the two colors"
+
+variant white_square "white square tiles" { }
+variant checker "black/white checker" { checker = true, glaze = [0.9, 0.9, 0.88], glaze2 = [0.08, 0.08, 0.09], count = 8 }
+variant hex "hexagon tiles" { pattern = "hex", count = 10, glaze = [0.30, 0.55, 0.55], glaze2 = [0.25, 0.48, 0.50] }
+variant subway "subway bricks" { pattern = "brick", count = 4, glaze = [0.92, 0.92, 0.90] }
+variant terracotta "terracotta squares" { count = 4, glaze = [0.70, 0.38, 0.24], glaze2 = [0.62, 0.32, 0.20], variation = 0.4, grout_col = [0.6, 0.58, 0.52] }
+
+e = 0
+id = 0
+par = 0
+if pattern == "square" {
+  tb = tiles(cols=count, rows=count, offset=0)
+  e = tb.edge
+  id = tb.id
+  par = mod(tb.col + tb.row, 2)
+}
+if pattern == "brick" {
+  tb = tiles(cols=count, rows=count * 4, offset=0.5)
+  e = tb.edge
+  id = tb.id
+  par = mod(tb.row, 2)
+}
+if pattern == "hex" {
+  hv = voronoi(freq=[count, round(count * 1.1547 / 2) * 2], jitter=0, stagger=true)
+  e = hv.edge
+  id = hv.id
+  par = step(0.5, hv.id2)
+}
+chip = smoothstep(0.4, 0.8, fbm(freq=count * 8, octaves=3)) * 0.004 * chips
+ee = e - grout - chip
+inside = smoothstep(0, 0.001, ee)
+bev = sqrt(clamp(ee / bevel))
+glz = 0.01 * fbm(freq=count * 2, octaves=3)
+h = lerp(-0.4, 0.6 * bev + glz, inside)
+c0 = if checker { lerp(glaze, glaze2, par) } else { lerp(glaze, glaze2, id) }
+c0 = c0 * (1 + variation * (id - 0.5) * 0.6) * (0.97 + 0.06 * fbm(freq=count * 3, octaves=3))
+col = lerp(grout_col * (0.85 + 0.3 * fbm(freq=120, octaves=2)), c0, inside)
+out height = h, normalize=[0.001, 0.999], normal=2
+out albedo = col
+out roughness = lerp(0.9, 0.08 + 0.1 * fbm(freq=count * 4, octaves=3) * 0.5, inside)

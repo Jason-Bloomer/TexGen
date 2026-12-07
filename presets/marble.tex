@@ -1,0 +1,39 @@
+# Polished marble: turbulent veins in several generations, cloudy base tone (seamless)
+param veins = 1.0 in 0..3 "main vein strength"
+param vein_width = 0.03 in 0.003..0.2 "main vein width"
+param turbulence = 1.4 in 0..4 "how twisted the veins are"
+param density = 3 in 1..12 "main veins across the tile"
+param fine = 0.6 in 0..2 "thin secondary veins"
+param base: color = [0.92, 0.91, 0.89] "base color"
+param vein: color = [0.35, 0.35, 0.37] "vein color"
+param cloud: color = [0.80, 0.80, 0.80] "cloudy patch color"
+
+variant carrara "white carrara" { }
+variant nero "black marquina" { base = [0.07, 0.07, 0.08], vein = [0.92, 0.92, 0.90], cloud = [0.12, 0.12, 0.13], fine = 1.0 }
+variant verde "green marble" { base = [0.10, 0.28, 0.20], vein = [0.85, 0.90, 0.85], cloud = [0.16, 0.40, 0.28], turbulence = 2.2 }
+variant rosa "pink marble" { base = [0.88, 0.72, 0.68], vein = [0.55, 0.40, 0.38], cloud = [0.80, 0.62, 0.58] }
+
+w1 = fbm(freq=2, octaves=7, gain=0.55)
+w2 = fbm(freq=2, octaves=7, gain=0.55)
+u = x + 0.15 * turbulence * w1
+v = y + 0.15 * turbulence * w2
+# main veins: one warped line per cycle along an integer direction (so it tiles), with a soft halo
+phase = density * (u + v) + turbulence * fbm(u, v, freq=2, octaves=4, gain=0.5)
+dv = abs(fract(phase) - 0.5)
+main = (1 - smoothstep(0, vein_width, dv)) * veins
+halo = (1 - smoothstep(0, vein_width * 6, dv)) * 0.35 * veins
+fade = 0.4 + 0.6 * smoothstep(-0.4, 0.3, fbm(freq=3, octaves=4))
+main = main * fade
+halo = halo * fade
+# fine crackle veins: ridged noise
+r = fbm(u, v, freq=6, octaves=6, kind="ridged")
+thin = smoothstep(0.82, 0.97, r) * fine
+r2 = fbm(u + 0.3, v, freq=12, octaves=5, kind="ridged")
+thin = max(thin, smoothstep(0.88, 0.98, r2) * fine * 0.6)
+clouds = normalize(fbm(u, v, freq=4, octaves=6), 0.02, 0.98)
+col = lerp(base, cloud, clouds * 0.6)
+col = lerp(col, vein, clamp(halo * 0.6))
+col = lerp(col, vein, clamp(main + thin * 0.8))
+out albedo = col
+out height = 0.5 - 0.02 * clamp(main + thin), range=[0.4, 0.6], normal=0.5
+out roughness = 0.08 + 0.1 * clamp(thin + main)

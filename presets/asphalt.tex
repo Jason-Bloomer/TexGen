@@ -1,0 +1,25 @@
+# Asphalt road surface: dense irregular aggregate in tar binder, wear, cracks and oil stains (seamless)
+param stones: int = 110 in 10..600 "aggregate cells across the tile"
+param density = 0.7 in 0..1 "fraction of cells that are stone (vs tar)"
+param wear = 0.5 in 0..1 "polished/worn surface (stones show more)"
+param cracks = 0.3 in 0..2 "cracks"
+param stains = 0.4 in 0..2 "oil and tyre stains"
+
+variant new "fresh dark asphalt" { wear = 0.1, cracks = 0, stains = 0.1 }
+variant worn "worn grey road" { wear = 1.0, cracks = 0.8, stains = 0.8 }
+
+w = fbm(freq=round(stones / 4), octaves=3) * 0.15 / stones
+cell = voronoi(x + w, y - w, freq=stones, jitter=1)
+isstone = step(1 - density, cell.id)
+agb = sqrt(smoothstep(0.0, 0.25 / stones, cell.edge) * isstone) * (0.7 + 0.3 * cell.id2)
+tar = fbm(freq=100, octaves=3) * 0.3
+cw = fbm(freq=3, octaves=4) * 0.05
+cv = voronoi(x + cw, y - cw, freq=4)
+crk = (1 - smoothstep(0, 0.002, cv.edge)) * smoothstep(0.1, 0.5, fbm(freq=3, octaves=4)) * cracks
+h = 0.6 * agb + 0.1 * tar - 0.5 * crk
+oil = smoothstep(0.55, 0.8, fbm(freq=[2, 4], octaves=6) * 0.5 + 0.5) * stains
+col = lerp([0.13, 0.13, 0.13], [0.36, 0.35, 0.34] * (0.6 + 0.7 * cell.id2), clamp(agb * (0.4 + 0.6 * wear)))
+col = col * (1 - 0.5 * oil) * (1 - 0.6 * crk) * (0.9 + 0.2 * fbm(freq=6, octaves=4))
+out height = h, normalize=[0.002, 0.998], normal=2
+out albedo = col
+out roughness = 0.9 - 0.3 * wear * agb - 0.4 * oil

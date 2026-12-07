@@ -1,0 +1,35 @@
+# Brick wall: running bond bricks with mortar joints, chipped edges and color variation (seamless)
+param cols: int = 4 in 1..32 "bricks across the tile"
+param rows: int = 12 in 1..96 "courses down the tile"
+param offset = 0.5 in 0..1 "row offset (0.5 = running bond; rows*offset must be whole to tile)"
+param mortar = 0.004 in 0..0.03 "joint half-width"
+param bevel = 0.006 in 0.0005..0.05 "edge roundness"
+param chipping = 0.6 in 0..2 "broken edges and corners"
+param recess = 0.35 in 0..1 "how deep the mortar sits"
+param brick: color = [0.55, 0.25, 0.17] "brick color"
+param brick2: color = [0.42, 0.18, 0.12] "second brick color"
+param grout: color = [0.72, 0.70, 0.65] "mortar color"
+
+variant old "worn old bricks" { chipping = 1.6, mortar = 0.006, brick = [0.50, 0.26, 0.19] }
+variant yellow "yellow london stock" { brick = [0.72, 0.60, 0.40], brick2 = [0.55, 0.42, 0.28], grout = [0.62, 0.60, 0.56] }
+variant white "painted white brick" { brick = [0.88, 0.87, 0.84], brick2 = [0.80, 0.79, 0.76], grout = [0.82, 0.81, 0.78], chipping = 0.4 }
+variant stack "stack bond tiles" { offset = 0, rows = 8, cols = 8, chipping = 0.2, brick = [0.30, 0.42, 0.45], brick2 = [0.26, 0.36, 0.40] }
+
+wob = fbm(freq=40, octaves=3) * 0.002
+tb = tiles(x, y, cols=cols, rows=rows, offset=offset)
+chip = smoothstep(0.35, 0.8, fbm(freq=60, octaves=4)) * 0.006 * chipping
+e = tb.edge - mortar - chip + wob
+inside = smoothstep(0, 0.0012, e)
+bev = sqrt(clamp(e / bevel))
+face = fbm(freq=[cols * 8, rows * 4], octaves=5) * 0.06 + (white() - 0.5) * 0.015
+pores = smoothstep(0.72, 0.85, fbm(freq=140, octaves=2)) * 0.05
+brick_h = bev * (1 - 0.2 * tb.id) * 0.3 + 0.7 + face - pores
+grout_h = 1 - recess + 0.03 * fbm(freq=120, octaves=3)
+h = lerp(grout_h * 0.7, brick_h, inside)
+
+burn = smoothstep(0.3, 1.0, normalize(fbm(freq=[cols * 2, rows], octaves=4)))
+bcol = lerp(brick, brick2, tb.id) * (0.85 + 0.3 * normalize(fbm(freq=[cols * 6, rows * 3], octaves=4))) * (1 - 0.25 * burn) * (1 - 2 * pores)
+gcol = grout * (0.85 + 0.25 * normalize(fbm(freq=100, octaves=3)))
+out height = h, normalize=[0.002, 0.998], normal=3
+out albedo = lerp(gcol, bcol, inside)
+out roughness = lerp(0.95, 0.85, inside)

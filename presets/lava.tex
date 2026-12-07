@@ -1,0 +1,21 @@
+# Lava: cooled crust plates floating on glowing molten rock; animates with --frames (plates drift, glow pulses)
+param plates: int = 7 in 2..40 "crust plates across the tile"
+param crack_width = 0.012 in 0.001..0.08 "width of the glowing seams"
+param heat = 1.0 in 0..3 "glow intensity"
+param crust = 0.7 in 0..1 "how much is covered by crust"
+param drift = 0.25 in 0..1 "plate motion when animated"
+
+wu = fbm(freq=4, octaves=4, z=t, zfreq=1) * 0.03
+c = voronoi(x + wu, y - wu, freq=plates, move=drift)
+melt = fbm(freq=6, octaves=5, z=t, zfreq=2) * 0.5 + 0.5
+gap = crack_width * (1.5 - crust) * (0.6 + 0.8 * melt)
+plate = smoothstep(gap * 0.6, gap, c.edge)
+rough = fbm(freq=plates * 6, octaves=6, kind="ridged")
+h = plate * (0.6 + 0.25 * rough + 0.15 * c.id) + (1 - plate) * 0.1 * melt
+glow = (1 - plate) * (0.6 + 0.4 * melt) + 0.25 * (1 - smoothstep(0, gap * 3, c.edge)) * plate
+glow = clamp(glow * heat)
+hot = ramp(glow, [[0, [0.0, 0.0, 0.0]], [0.3, [0.5, 0.05, 0.0]], [0.7, [1.0, 0.35, 0.02]], [1, [1.0, 0.85, 0.4]]])
+rockc = [0.10, 0.09, 0.09] * (0.7 + 0.6 * rough)
+out height = h, normalize=true, normal=3
+out albedo = lerp(rockc, hot, clamp(glow * 1.2))
+out emissive = hot * glow

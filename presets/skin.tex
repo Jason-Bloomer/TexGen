@@ -1,0 +1,48 @@
+# Human skin: pores, fine cross-hatched wrinkles, creases, subtle veins, freckles and blotchy coloring
+param tone: color = [0.86, 0.64, 0.53] "base skin color"
+param pores = 1.0 in 0..3 "pore depth"
+param pore_density: int = 90 in 20..600 "pores across the tile"
+param wrinkles = 1.0 in 0..3 "fine wrinkle depth"
+param creases = 0.5 in 0..3 "larger creases"
+param veins = 0.25 in 0..1 "visible veins"
+param blotch = 0.5 in 0..2 "redness / color variation"
+param freckles: int = 0 in 0..4000 "freckles"
+param age = 0.3 in 0..1 "older skin: deeper creases"
+
+variant pale "pale skin" { tone = [0.93, 0.76, 0.68], freckles = 600, veins = 0.4 }
+variant tan "tanned skin" { tone = [0.78, 0.55, 0.40] }
+variant dark "dark skin" { tone = [0.42, 0.27, 0.19], veins = 0.0, blotch = 0.3 }
+variant aged "aged skin" { age = 1.0, creases = 1.4, wrinkles = 1.6, blotch = 0.9 }
+variant alien "green alien" { tone = [0.45, 0.62, 0.40], veins = 0.7, blotch = 1.0 }
+
+# pores: small pits at cell points, varied size
+pv = voronoi(freq=pore_density, jitter=1)
+pr = (0.12 + 0.18 * pv.id) / pore_density
+pore = (1 - smoothstep(0, pr, pv.f1)) * step(0.15, pv.id2)
+# fine wrinkles: two diagonal families (integer directions keep it tileable)
+ww = fbm(freq=8, octaves=3) * 0.01
+w1 = fbm(x + y + ww, x - y - ww, freq=[6, 70], octaves=3, kind="ridged")
+w2 = fbm(x - y - ww, x + y + ww, freq=[6, 70], octaves=3, kind="ridged")
+fine = smoothstep(0.7, 0.97, w1) + smoothstep(0.7, 0.97, w2)
+fine = fine * (0.6 + 0.4 * fbm(freq=6, octaves=3))
+# creases: larger warped grooves
+wu = fbm(freq=3, octaves=4) * 0.08
+cr = fbm(x + wu, y - wu, freq=[3, 10], octaves=4, kind="ridged")
+crease = smoothstep(0.75 - 0.15 * age, 0.97, cr)
+bump = fbm(freq=12, octaves=5) * 0.15
+h = bump - pores * 0.5 * pore - wrinkles * 0.12 * fine - creases * 0.6 * crease
+# veins: thin warped ridges visible as blue-ish tint
+vr = fbm(x + 2 * wu, y + 2 * wu, freq=4, octaves=6, kind="ridged")
+vein = smoothstep(0.88, 0.97, vr) * veins
+# color
+red = normalize(fbm(freq=5, octaves=5)) * blotch
+col = tone * (1 + [0.10, -0.06, -0.08] * red)
+col = lerp(col, tone * [0.75, 0.78, 0.95], vein)
+col = col * (1 - 0.3 * pore * pores - 0.12 * crease * creases - 0.04 * fine * wrinkles) * (0.95 + 0.1 * normalize(fbm(freq=30, octaves=3)))
+layer frk = 0
+fr = scatter(freckles) { r = rand(0.6, 2.2) * px; a = rand(0.3, 0.9) }
+for f in fr { dot(frk, f.x, f.y, f.r, f.a, "max") }
+col = lerp(col, tone * [0.62, 0.42, 0.30], blur(frk, 0.7px) * 0.8)
+out height = h, normalize=[0.003, 0.997], normal=1.5
+out albedo = col
+out roughness = clamp(0.42 + 0.25 * pore + 0.1 * fine - 0.1 * normalize(fbm(freq=4, octaves=3)))

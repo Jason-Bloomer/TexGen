@@ -1,0 +1,41 @@
+# Still water surface: gentle directional swell, wind ripples and optional raindrop rings (seamless; loops with --frames N)
+param wind = 30deg in -7..7 "dominant wind/wave direction (radians)"
+param swell = 1.0 in 0..3 "long wave strength"
+param chop = 0.6 in 0..3 "short wind ripples"
+param drops: int = 0 in 0..400 "raindrop ripple rings (best with --frames 48+)"
+param speed: int = 1 in 0..4 "wave cycles per animation loop (0 = frozen)"
+param deep: color = [0.02, 0.10, 0.13] "deep water color"
+param shallow: color = [0.10, 0.32, 0.34] "lighter water color"
+
+variant calm "glassy pond" { swell = 0.5, chop = 0.25 }
+variant windy "choppy lake" { swell = 1.4, chop = 1.4 }
+variant rain "rain on a pond" { swell = 0.3, chop = 0.2, drops = 80 }
+
+big = waves(n=24, kmin=1, kmax=5, falloff=0.9, speed=speed, dir=wind, spread=0.5)
+mid = waves(n=48, kmin=5, kmax=16, falloff=1.1, speed=speed * 2, dir=wind, spread=0.9)
+small = waves(n=96, kmin=16, kmax=48, falloff=1.0, speed=speed * 3, dir=wind + 0.3, spread=1.4)
+h = swell * (0.6 * big + 0.25 * mid) + chop * 0.12 * small
+
+# raindrop rings: each drop has a birth time; its ring expands and fades within the loop
+layer rip = 0
+rain = scatter(drops) {
+  birth = rand()
+  size = rand(0.04, 0.10)
+  life = rand(0.25, 0.45)
+}
+for b in rain {
+  age = fract(t - b.birth)
+  if age < b.life {
+    q = age / b.life
+    rr = b.size * ease_out(q, 1.5)
+    wl = 0.006 + 0.01 * q
+    stamp(b.x, b.y, rr + 3 * wl, layer=rip) {
+      sin((d - rr) / wl * pi) * exp(-((d - rr) / (1.5 * wl))^2) * (1 - q)^2
+    }
+  }
+}
+h = h + 0.8 * rip
+
+out height = h, normalize=true, normal=1.5
+out albedo = lerp(deep, shallow, 0.3 + 0.25 * smoothstep(0.2, 0.9, normalize(h)) + 0.2 * normalize(fbm(freq=2, octaves=3)))
+out roughness = 0.04 + 0.1 * normalize(slope(h), 0.5, 1)

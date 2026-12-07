@@ -1,0 +1,46 @@
+# Rusted metal: paint or bare steel corroding into flaky rust with pitting, blistered edges and run-down streaks
+param amount = 0.45 in 0..1 "rust coverage"
+param painted: bool = true "painted surface (false = bare steel)"
+param paint: color = [0.22, 0.36, 0.44] "paint color"
+param streaks = 0.6 in 0..2 "rust streaks running down"
+param pitting = 0.7 in 0..2 "corrosion pits"
+param scale = 4 in 1..16 "size of rust patches (cycles per tile)"
+
+variant painted_blue "blue paint" { }
+variant red_paint "red paint" { paint = [0.55, 0.12, 0.10] }
+variant bare "bare steel" { painted = false, amount = 0.55 }
+variant heavy "almost all rust" { amount = 0.85, streaks = 0.3 }
+
+n = fbm(freq=scale, octaves=8, gain=0.55)
+th = quantile(n, 1 - amount)
+rust = smoothstep(th - 0.02, th + 0.03, n)
+# rust creeping under paint: a blistered halo just outside the rust
+halo = smoothstep(th - 0.09, th - 0.02, n) * (1 - rust)
+# crusty rust: billowy blisters, a few lifted flakes, pits
+crust = fbm(freq=scale * 12, octaves=5, kind="billow", gain=0.55)
+fl = voronoi(freq=scale * 5, jitter=1)
+flakes = smoothstep(0.003, 0.0, fl.edge) * smoothstep(0.3, 0.7, fbm(freq=scale * 4, octaves=3))
+pv = voronoi(freq=scale * 24)
+pits = (1 - smoothstep(0, 0.006 * pitting, pv.f1)) * step(0.55, pv.id) * pitting
+rough_r = fbm(freq=scale * 30, octaves=4, gain=0.6)
+rust_h = 0.25 + 0.12 * crust + 0.05 * rough_r - 0.15 * flakes - 0.3 * pits
+paint_h = if painted { 0.32 + 0.01 * fbm(freq=60, octaves=2) } else { 0.2 + 0.02 * fbm(freq=[2, 300], octaves=3) }
+# peeling paint lip along the rust boundary
+lip = smoothstep(th - 0.035, th - 0.01, n) * smoothstep(th + 0.01, th - 0.005, n) * (if painted { 1 } else { 0 })
+h = lerp(paint_h, rust_h, rust) + 0.06 * halo + 0.12 * lip
+# streaks: rust washing downward
+st = 0
+for k in range(1, 9) {
+  st = max(st, sample(rust, x, y - k * 0.02) * (1 - k / 10))
+}
+streak = st * (1 - rust) * smoothstep(-0.3, 0.4, fbm(freq=[32, 2], octaves=3)) * streaks
+rust_col = ramp(clamp(0.45 + 0.5 * rough_r + 0.35 * crust - 0.2 * flakes), [[0, [0.20, 0.08, 0.04]], [0.45, [0.45, 0.18, 0.07]], [0.8, [0.70, 0.36, 0.14]], [1, [0.80, 0.55, 0.30]]])
+base_col = if painted { paint * (0.9 + 0.15 * fbm(freq=20, octaves=3)) } else { [0.55, 0.56, 0.57] * (0.9 + 0.1 * fbm(freq=[2, 300], octaves=3)) }
+base_col = lerp(base_col, [0.42, 0.20, 0.09], clamp(streak * 1.2))
+base_col = lerp(base_col, [0.35, 0.30, 0.26], halo * 0.5)
+alb = lerp(base_col, rust_col * (1 - 0.6 * pits), rust)
+out height = h, normalize=[0.002, 0.998], normal=2
+out albedo = alb
+out roughness = lerp(if painted { 0.45 } else { 0.3 }, 0.9, clamp(rust + 0.5 * streak))
+out metallic = if painted { 0.0 * rust } else { 1 - rust }
+out rustmask = rust

@@ -1,0 +1,48 @@
+# Rough rock face: layered strata, ridged erosion, fractures and grit (seamless)
+param scale = 3 in 1..16 "size of the big forms (cycles per tile)"
+param strata = 0.5 in 0..2 "sedimentary layering strength"
+param strata_count: int = 14 in 2..80 "number of layers across the tile"
+param fractures = 0.6 in 0..2 "crack / fracture strength"
+param sharpness = 1.0 in 0..3 "ridged (sharp) vs rounded forms"
+param warp_amt = 0.08 in 0..0.3 "domain warp"
+param light: color = [0.62, 0.58, 0.52] "rock color (high areas)"
+param dark: color = [0.30, 0.28, 0.26] "rock color (crevices)"
+
+variant granite_cliff "massive, few strata" { strata = 0.1, fractures = 0.9, light = [0.66, 0.62, 0.60], dark = [0.32, 0.30, 0.30] }
+variant sandstone "warm layered sandstone" { strata = 1.2, strata_count = 22, sharpness = 0.5, light = [0.80, 0.60, 0.42], dark = [0.48, 0.32, 0.22] }
+variant basalt "dark volcanic" { strata = 0.0, fractures = 1.2, sharpness = 1.6, light = [0.34, 0.33, 0.33], dark = [0.12, 0.12, 0.13] }
+variant slate "flat layered slate" { strata = 1.6, strata_count = 30, sharpness = 0.3, warp_amt = 0.03, light = [0.42, 0.44, 0.46], dark = [0.18, 0.19, 0.21] }
+
+s = scale
+wu = fbm(freq=s, octaves=5) * warp_amt
+wv = fbm(freq=s, octaves=5) * warp_amt
+u = x + wu
+v = y + wv
+ridge = fbm(u, v, freq=s, octaves=8, kind="ridged", gain=0.5)
+soft = fbm(u, v, freq=s, octaves=8, gain=0.5)
+forms = lerp(soft, ridge, clamp(sharpness / 2)) * (0.6 + 0.2 * sharpness)
+
+# strata: tilted layers bent by the warp, with uneven thickness
+# (strata stay horizontal: a tilted layer would wrap into a different layer and break tiling)
+layer_coord = v * strata_count + 0.5 * wu * strata_count + 0.6 * fbm(u, v, freq=[2, 1], octaves=3)
+lay = fract(layer_coord)
+step_profile = smoothstep(0.0, 0.25, lay) * 0.6 + 0.4 * lay
+layer_id = floor(layer_coord)
+lay_var = [rand() for i in range(strata_count)][layer_id]
+strata_h = (step_profile * 0.5 + 0.5 * lay_var) * strata
+
+# fractures: warped voronoi borders at two scales
+f1 = voronoi(u + 0.5 * wu, v + 0.5 * wv, freq=s * 2)
+f2 = voronoi(u, v, freq=s * 5)
+frac = (1 - smoothstep(0.001, 0.006, f1.edge)) + 0.4 * (1 - smoothstep(0.0005, 0.0025, f2.edge)) * smoothstep(0, 0.4, fbm(freq=s * 2, octaves=3))
+frac = frac * smoothstep(-0.2, 0.3, fbm(freq=s, octaves=3)) * fractures
+
+grit = fbm(u, v, freq=128, octaves=3) * 0.04
+h = forms + 0.35 * strata_h - 0.35 * frac + grit
+hn = normalize(h, 0.01, 0.99)
+cav = cavity(hn, 0.006, 2.5)
+col = lerp(dark, light, smoothstep(0.1, 0.9, hn)) * (0.85 + 0.3 * lay_var * clamp(strata)) * (0.6 + 0.4 * cav)
+col = col * (0.9 + 0.2 * normalize(fbm(freq=s * 4, octaves=5)))
+out height = hn, normal=3
+out albedo = col
+out roughness = 0.75 + 0.2 * (1 - cav)

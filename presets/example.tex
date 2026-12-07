@@ -1,0 +1,7 @@
+# Example: cellular stones with noise (a minimal starting point to copy)
+param scale: int = 6 in 1..64 "cells per tile"
+n = fbm(freq=scale, octaves=6)
+c = voronoi(freq=scale)
+h = 0.6 * smoothstep(0, 0.02, c.edge) + 0.4 * (n * 0.5 + 0.5)
+out height = h, normalize=true, normal=2
+out albedo = ramp(h, [hex("#3b2a1e"), hex("#8b6a4e"), hex("#d9c4a0")])

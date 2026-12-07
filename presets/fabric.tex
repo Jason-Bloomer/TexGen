@@ -1,0 +1,41 @@
+# Woven fabric: plain, twill or basket weave with yarn twist, fuzz and slubs (seamless)
+param threads: int = 48 in 4..400 "threads across the tile"
+param weave: str = "plain" in ["plain", "twill", "basket", "satin"] "weave pattern"
+param fuzz = 0.4 in 0..2 "fibre fuzz"
+param irregular = 0.3 in 0..2 "uneven yarn thickness (slubs)"
+param warp_col: color = [0.20, 0.28, 0.45] "warp yarn color (vertical)"
+param weft_col: color = [0.24, 0.32, 0.50] "weft yarn color (horizontal)"
+
+variant denim "denim twill" { weave = "twill", threads = 64, warp_col = [0.12, 0.20, 0.40], weft_col = [0.80, 0.80, 0.76] }
+variant linen "rough linen" { weave = "plain", threads = 40, irregular = 1.0, fuzz = 0.8, warp_col = [0.78, 0.72, 0.62], weft_col = [0.74, 0.68, 0.58] }
+variant canvas "basket canvas" { weave = "basket", threads = 40, warp_col = [0.62, 0.56, 0.42], weft_col = [0.58, 0.52, 0.40] }
+variant silk "satin" { weave = "satin", threads = 120, fuzz = 0.05, irregular = 0.1, warp_col = [0.60, 0.08, 0.14], weft_col = [0.45, 0.05, 0.10] }
+
+n = threads
+slub_x = irregular * 0.25 * fbm(x, y, freq=[n, 3], octaves=3)
+slub_y = irregular * 0.25 * fbm(x, y, freq=[3, n], octaves=3)
+cx = fract(x * n + 0.1 * fbm(freq=[4, 8], octaves=2))
+cy = fract(y * n + 0.1 * fbm(freq=[8, 4], octaves=2))
+ix = floor(x * n)
+iy = floor(y * n)
+# which yarn is on top at each crossing
+over = if weave == "plain" { mod(ix + iy, 2) }
+  else if weave == "twill" { step(1.5, mod(ix + iy, 4)) }
+  else if weave == "basket" { mod(floor(ix / 2) + floor(iy / 2), 2) }
+  else { step(3.5, mod(ix * 2 + iy, 5)) }
+warp_p = sqrt(clamp(1 - (2 * cx - 1)^2 * (1 + slub_x)))          # round yarn profile across x
+weft_p = sqrt(clamp(1 - (2 * cy - 1)^2 * (1 + slub_y)))
+# yarns bend over/under: along-yarn undulation
+warp_h = warp_p * (0.6 + 0.4 * sin(pi * cy) * over)
+weft_h = weft_p * (0.6 + 0.4 * sin(pi * cx) * (1 - over))
+twist_x = fbm(x * 1 + y * 3, y, freq=[n * 2, n * 6], octaves=2) * 0.08
+twist_y = fbm(x, y * 1 + x * 3, freq=[n * 6, n * 2], octaves=2) * 0.08
+top_warp = select(over, 1, 0)
+h = lerp(weft_h + twist_y, warp_h + twist_x, select(warp_h * (0.5 + over) > weft_h * (1.5 - over), 1, 0))
+is_warp = select(warp_h * (0.5 + over) > weft_h * (1.5 - over), 1, 0)
+h = h + fuzz * 0.05 * fbm(freq=n * 6, octaves=3)
+col = lerp(weft_col, warp_col, is_warp) * (0.65 + 0.4 * clamp(h))
+col = col * (0.92 + 0.12 * fbm(freq=6, octaves=4))
+out height = h, normalize=[0.002, 0.998], normal=2
+out albedo = col
+out roughness = 0.85 - 0.5 * step(0.5, (if weave == "satin" { 1 } else { 0 }))
