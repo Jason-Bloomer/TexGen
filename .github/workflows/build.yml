@@ -1,0 +1,128 @@
+# Builds, tests and packages texgen for Windows, Linux and macOS.
+# Push a tag like v0.1.0 to also publish a GitHub Release with all four archives.
+#
+# texgen itself is pure Rust (no Node). "Node 24" here is the GitHub Actions runtime:
+# every JavaScript action below is a release that runs on node24.
+name: build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            exe: texgen.exe
+            native: true
+          - name: linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            exe: texgen
+            native: true
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            exe: texgen
+            native: true
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            exe: texgen
+            native: false   # cross-compiled on Apple Silicon: built, not executed
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Test
+        if: matrix.native
+        shell: bash
+        run: cargo test --release --locked --target ${{ matrix.target }}
+
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Smoke test
+        if: matrix.native
+        shell: bash
+        run: |
+          BIN=target/${{ matrix.target }}/release/${{ matrix.exe }}
+          "$BIN" list
+          "$BIN" check wood
+          "$BIN" check boiling
+          "$BIN" run bricks --size 256 -o smoke/bricks
+          "$BIN" run examples/mossy_bricks.tex --size 256 -o smoke/mossy
+          test -f smoke/bricks/albedo.png && test -f smoke/bricks/height_normal.png
+
+      - name: Package
+        shell: bash
+        run: |
+          PKG=texgen-${{ matrix.name }}
+          mkdir -p "$PKG"
+          cp target/${{ matrix.target }}/release/${{ matrix.exe }} "$PKG/"
+          cp -r README.md docs presets examples "$PKG/"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a -tzip "$PKG.zip" "$PKG" > /dev/null
+          else
+            tar -czf "$PKG.tar.gz" "$PKG"
+          fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: texgen-${{ matrix.name }}
+          path: |
+            texgen-${{ matrix.name }}.zip
+            texgen-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "${{ github.ref_name }}" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "texgen ${{ github.ref_name }}" \
+            --generate-notes
